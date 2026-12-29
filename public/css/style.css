@@ -71,6 +71,24 @@ body {
 
 /* UI Styles */
 .search-box { padding: 0 20px 20px; }
+.search-tabs {
+    display: flex;
+    gap: 10px;
+    margin-top: 10px;
+}
+.search-tabs button {
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    color: var(--text-muted);
+    padding: 8px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    flex: 1;
+}
+.search-tabs button.active {
+    border-color: var(--accent-emerald);
+    color: var(--accent-emerald);
+}
 .search-box input {
     width: 100%;
     padding: 12px 16px;

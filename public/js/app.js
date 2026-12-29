@@ -14,10 +14,10 @@ let state = {
 };
 
 async function init() {
-    if (state.surahs.length === 0) {
+    if (state.surahs.length === 0 || state.surahs.length !== 114) {
         const res = await fetch(`${API_BASE}/surah`);
         const data = await res.json();
-        state.surahs = data.data;
+        state.surahs = data.data.sort((a, b) => a.number - b.number);
         localStorage.setItem('surahs', JSON.stringify(state.surahs));
     }
     renderApp();
@@ -28,32 +28,67 @@ function renderApp() {
     renderSurahList();
 }
 
-function renderSurahList() {
+function normalizeArabic(text) {
+    return text.replace(/[\u064B-\u065F\u0670]/g, '')
+               .replace(/[أإآ]/g, 'ا')
+               .replace(/ة/g, 'ه')
+               .replace(/ى/g, 'ي');
+}
+
+function renderSurahList(filter = '', type = 'surah') {
     const content = document.getElementById('content');
-    let html = '<div class="search-box"><input type="text" id="search" placeholder="ابحث عن سورة..."></div>';
+    const normalizedFilter = normalizeArabic(filter);
 
-    if (state.recentListens.length > 0) {
-        const last = state.recentListens[0];
-        html += `
-            <div class="continue-listening-banner" data-surah="${last.surahNumber}" data-time="${last.currentTime}" data-ayah="${last.ayahNumber || 1}">
-                <strong>آخر استماع: ${last.arabicName}</strong><br>
-                <small>${formatTime(last.currentTime)} • آية ${last.ayahNumber || 1}</small>
-            </div>
-        `;
-    }
-
-    html += '<div class="surah-list">';
-    html += state.surahs.map(s => `
-        <div class="surah-card" data-surah="${s.number}">
-            <span class="surah-num">${s.number}</span>
-            <div>
-                <strong>${s.name}</strong><br>
-                <small>${s.englishName} • ${s.revelationType === 'Meccan' ? 'مكي' : 'مدني'}</small>
+    let html = `
+        <div class="search-box">
+            <input type="text" id="search" placeholder="ابحث عن..." value="${filter}">
+            <div class="search-tabs">
+                <button class="${type === 'surah' ? 'active' : ''}" onclick="searchSurahs('${filter}')">بحث في السور</button>
+                <button class="${type === 'ayah' ? 'active' : ''}" onclick="searchAyahs('${filter}')">بحث في الآيات</button>
             </div>
         </div>
-    `).join('');
-    html += '</div>';
+    `;
+
+    if (type === 'surah') {
+        if (state.recentListens.length > 0 && filter === '') {
+            const last = state.recentListens[0];
+            html += `
+                <div class="continue-listening-banner" data-surah="${last.surahNumber}" data-time="${last.currentTime}" data-ayah="${last.ayahNumber || 1}">
+                    <strong>آخر استماع: ${last.arabicName}</strong><br>
+                    <small>${formatTime(last.currentTime)} • آية ${last.ayahNumber || 1}</small>
+                </div>
+            `;
+        }
+
+        const filteredSurahs = state.surahs.filter(s => 
+            normalizeArabic(s.name).includes(normalizedFilter) || 
+            s.englishName.toLowerCase().includes(filter.toLowerCase())
+        );
+
+        html += '<div class="surah-list">';
+        html += filteredSurahs.map(s => `
+            <div class="surah-card" data-surah="${s.number}">
+                <span class="surah-num">${s.number}</span>
+                <div>
+                    <strong>${s.name}</strong><br>
+                    <small>${s.englishName} • ${s.revelationType === 'Meccan' ? 'مكي' : 'مدني'}</small>
+                </div>
+            </div>
+        `).join('');
+        html += '</div>';
+    } else {
+        html += '<div id="ayah-results" class="surah-list"></div>';
+    }
+
     content.innerHTML = html;
+
+    // Attach search events
+    const searchInput = document.getElementById('search');
+    searchInput.addEventListener('input', (e) => {
+        const val = e.target.value;
+        if (type === 'surah') renderSurahList(val, 'surah');
+        else searchAyahs(val);
+    });
 
     // Delegate clicks for surah list and continue banner
     content.addEventListener('click', (e) => {
@@ -61,7 +96,12 @@ function renderSurahList() {
         const banner = e.target.closest('.continue-listening-banner');
 
         if (card) {
-            openSurah(parseInt(card.dataset.surah));
+            if (card.dataset.surah) {
+                openSurah(parseInt(card.dataset.surah));
+            } else if (card.dataset.ayahInfo) {
+                const { surahNumber, ayahNumber } = JSON.parse(card.dataset.ayahInfo);
+                openSurah(surahNumber, { ayahNumber, autoPlay: true });
+            }
         } else if (banner) {
             openSurah(parseInt(banner.dataset.surah), {
                 startTime: parseFloat(banner.dataset.time),
@@ -71,6 +111,31 @@ function renderSurahList() {
         }
     });
 }
+
+window.searchSurahs = (query) => renderSurahList(query, 'surah');
+
+window.searchAyahs = async (query) => {
+    if (!query) return;
+    renderSurahList(query, 'ayah');
+    const resultsContainer = document.getElementById('ayah-results');
+    resultsContainer.innerHTML = '<p>جاري البحث...</p>';
+    
+    const res = await fetch(`${API_BASE}/search/${encodeURIComponent(query)}/all/quran-simple-clean`);
+    const data = await res.json();
+    
+    if (data.data && data.data.matches) {
+        resultsContainer.innerHTML = data.data.matches.map(m => `
+            <div class="surah-card" data-ayah-info='${JSON.stringify({surahNumber: m.surah.number, ayahNumber: m.numberInSurah})}'>
+                <div>
+                    <strong>${m.surah.name} • آية ${m.numberInSurah}</strong><br>
+                    <small>${m.text}</small>
+                </div>
+            </div>
+        `).join('');
+    } else {
+        resultsContainer.innerHTML = '<p>لا توجد نتائج</p>';
+    }
+};
 
 function updatePlayButton(isPlaying) {
     const playPauseBtn = document.getElementById('play-pause-btn');
@@ -90,6 +155,26 @@ window.openSurah = async (num, { autoPlay = true, startTime = 0, ayahNumber = 1 
 
     // Update Recent Listens
     updateRecentListens(num, startTime, ayahNumber);
+
+    // Media Session Setup
+    if ('mediaSession' in navigator) {
+        navigator.mediaSession.metadata = new MediaMetadata({
+            title: state.currentSurah.name,
+            artist: 'الشيخ عبد الرحمن السديسي',
+            album: 'Quran Audio'
+        });
+
+        navigator.mediaSession.setActionHandler('play', () => audio.play());
+        navigator.mediaSession.setActionHandler('pause', () => audio.pause());
+        navigator.mediaSession.setActionHandler('previoustrack', () => {
+            if (state.currentSurah.number > 1) openSurah(state.currentSurah.number - 1, { autoPlay: true, startTime: 0 });
+        });
+        navigator.mediaSession.setActionHandler('nexttrack', () => {
+            if (state.currentSurah.number < 114) openSurah(state.currentSurah.number + 1, { autoPlay: true, startTime: 0 });
+        });
+        navigator.mediaSession.setActionHandler('seekbackward', () => { audio.currentTime -= 10; });
+        navigator.mediaSession.setActionHandler('seekforward', () => { audio.currentTime += 10; });
+    }
 
     audio.src = `https://server11.mp3quran.net/sds/${String(num).padStart(3, '0')}.mp3`;
 
@@ -290,15 +375,19 @@ function setupAudioEvents() {
         e.currentTarget.classList.toggle('active');
     });
 
+    // Remove sleep-btn listener
+    // document.getElementById('sleep-btn').addEventListener('click', ...);
+
     document.getElementById('bookmark-btn').addEventListener('click', () => {
         const activeAyah = state.ayahMap.find(m => audio.currentTime >= m.start && audio.currentTime < m.end);
         const bookmark = {
+            id: Date.now(), // Added ID for deletion
             surahNumber: state.currentSurah.number,
             arabicName: state.currentSurah.name,
             ayahNumber: activeAyah ? activeAyah.ayahNumber : 1,
             currentTime: audio.currentTime
         };
-        state.bookmarks.push(bookmark);
+        state.bookmarks = [bookmark, ...state.bookmarks].slice(0, 4); // Keep 4 most recent
         localStorage.setItem('quran_bookmarks', JSON.stringify(state.bookmarks));
         alert('تم حفظ الموضع!');
     });
@@ -335,14 +424,31 @@ function renderBookmarks() {
         <h3>المحفوظات</h3>
         <div class="surah-list" id="bookmarks-list">
         ${state.bookmarks.length > 0 ? state.bookmarks.map(item => `
-            <div class="surah-card" data-surah="${item.surahNumber}" data-time="${item.currentTime}" data-ayah="${item.ayahNumber || 1}">
-                <strong>${item.arabicName}</strong><br>
-                <small>${formatTime(item.currentTime)} • آية ${item.ayahNumber || 1}</small>
+            <div class="surah-card" data-surah="${item.surahNumber}" data-time="${item.currentTime}" data-ayah="${item.ayahNumber || 1}" data-id="${item.id}">
+                <div style="display:flex; justify-content:space-between; width:100%;">
+                    <div>
+                        <strong>${item.arabicName}</strong><br>
+                        <small>${formatTime(item.currentTime)} • آية ${item.ayahNumber || 1}</small>
+                    </div>
+                    <button class="delete-bookmark" data-id="${item.id}" style="background:none; border:none; color:red; cursor:pointer;">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+                    </button>
+                </div>
             </div>
         `).join('') : '<p>لا توجد محفوظات</p>'}
         </div>`;
 
     document.getElementById('content').addEventListener('click', (e) => {
+        const deleteBtn = e.target.closest('.delete-bookmark');
+        if (deleteBtn) {
+            e.stopPropagation();
+            const id = parseInt(deleteBtn.dataset.id);
+            state.bookmarks = state.bookmarks.filter(b => b.id !== id);
+            localStorage.setItem('quran_bookmarks', JSON.stringify(state.bookmarks));
+            renderBookmarks(); // Re-render
+            return;
+        }
+
         const card = e.target.closest('.surah-card');
         if (card && (card.parentElement.id === 'recent-list' || card.parentElement.id === 'bookmarks-list')) {
             const surahNumber = parseInt(card.dataset.surah);
