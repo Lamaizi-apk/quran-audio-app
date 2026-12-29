@@ -2,8 +2,13 @@ const API_BASE = 'https://api.alquran.cloud/v1';
 
 let state = {
     surahs: JSON.parse(localStorage.getItem('surahs') || '[]'),
-    lastPlayed: JSON.parse(localStorage.getItem('quran_last_played') || '{}'),
-    autoPlay: true
+    recentListens: JSON.parse(localStorage.getItem('quran_recent_listens') || '[]'),
+    bookmarks: JSON.parse(localStorage.getItem('quran_bookmarks') || '[]'),
+    repeatSurah: false,
+    playbackSpeed: 1.0,
+    sleepTimer: null,
+    currentSurah: null,
+    autoScroll: true
 };
 
 async function init() {
@@ -25,11 +30,12 @@ function renderSurahList() {
     const content = document.getElementById('content');
     let html = '<div class="search-box"><input type="text" id="search" placeholder="ابحث عن سورة..."></div>';
 
-    if (state.lastPlayed.surahNumber) {
+    if (state.recentListens.length > 0) {
+        const last = state.recentListens[0];
         html += `
-            <div class="surah-card" style="border-color: var(--accent-gold)" onclick="loadSurah(${state.lastPlayed.surahNumber}, ${state.lastPlayed.currentTime})">
-                <strong>متابعة الاستماع: ${state.lastPlayed.arabicName}</strong>
-                <span>${formatTime(state.lastPlayed.currentTime)}</span>
+            <div class="surah-card" style="border-color: var(--accent-gold)" onclick="loadSurah(${last.surahNumber}, ${last.currentTime}, ${last.ayahNumber || 1})">
+                <strong>آخر استماع: ${last.arabicName}</strong><br>
+                <small>${formatTime(last.currentTime)} • آية ${last.ayahNumber || 1}</small>
             </div>
         `;
     }
@@ -55,34 +61,107 @@ function renderSurahList() {
     });
 }
 
-window.loadSurah = async (num, seekTime = 0) => {
-    const surah = state.surahs.find(s => s.number === num);
+window.loadSurah = async (num, seekTime = 0, ayahNumber = 1) => {
+    state.currentSurah = state.surahs.find(s => s.number === num);
     const audio = document.getElementById('audio');
+
+    // Update Recent Listens
+    updateRecentListens(num, seekTime, ayahNumber);
+
     audio.src = `https://server11.mp3quran.net/sds/${String(num).padStart(3, '0')}.mp3`;
     audio.currentTime = seekTime;
-    audio.play();
-    document.getElementById('player-container').classList.remove('hidden');
-    document.getElementById('player-name').textContent = surah.name;
 
-    clearInterval(window.saveInterval);
-    window.saveInterval = setInterval(() => {
-        state.lastPlayed = {
-            surahNumber: num,
-            arabicName: surah.name,
-            currentTime: audio.currentTime,
-            updatedAt: Date.now()
-        };
-        localStorage.setItem('quran_last_played', JSON.stringify(state.lastPlayed));
-    }, 3000);
+    // UI Updates
+    document.getElementById('custom-player').classList.remove('hidden');
+    document.getElementById('player-surah-name').textContent = state.currentSurah.name;
+
+    // Render Reader
+    renderSurahReader(num, ayahNumber);
+
+    audio.play();
+};
+
+function updateRecentListens(num, currentTime, ayahNumber) {
+    const surah = state.surahs.find(s => s.number === num);
+    const newEntry = {
+        surahNumber: num,
+        arabicName: surah.name,
+        englishName: surah.englishName,
+        currentTime: currentTime,
+        duration: 0,
+        ayahNumber: ayahNumber,
+        updatedAt: Date.now()
+    };
+
+    state.recentListens = [newEntry, ...state.recentListens.filter(s => s.surahNumber !== num)].slice(0, 3);
+    localStorage.setItem('quran_recent_listens', JSON.stringify(state.recentListens));
+}
+
+async function renderSurahReader(num, startAyah = 1) {
+    const res = await fetch(`${API_BASE}/surah/${num}/ar.alafasy`);
+    const data = await res.json();
+    const ayahs = data.data.ayahs;
+
+    document.getElementById('content').innerHTML = `
+        <div class="reader-container" id="reader">
+            ${ayahs.map(a => `<span class="ayah-item" data-ayah="${a.numberInSurah}" onclick="seekToAyah(${a.numberInSurah})">${a.text} (${a.numberInSurah})</span>`).join(' ')}
+        </div>
+    `;
+
+    // Auto-scroll logic could be added here
+}
+
+window.seekToAyah = (num) => {
+    // Basic implementation: seek to start of audio (or estimate timestamp)
+    console.log(`Seeking to ayah ${num}`);
+    const audio = document.getElementById('audio');
+    // Actual implementation would need mapping ayah to timestamp
+    // For now, highlight the ayah
+    document.querySelectorAll('.ayah-item').forEach(el => el.classList.remove('active-ayah'));
+    document.querySelector(`[data-ayah="${num}"]`).classList.add('active-ayah');
 };
 
 function setupAudioEvents() {
     const audio = document.getElementById('audio');
-    audio.onended = () => {
-        if (state.autoPlay && state.lastPlayed.surahNumber < 114) {
-            loadSurah(state.lastPlayed.surahNumber + 1);
+    const playPauseBtn = document.getElementById('play-pause-btn');
+    const seekBar = document.getElementById('seek-bar');
+    const timeDisplay = document.getElementById('player-time-display');
+
+    playPauseBtn.addEventListener('click', () => {
+        if (audio.paused) {
+            audio.play();
+            playPauseBtn.textContent = '⏸';
+        } else {
+            audio.pause();
+            playPauseBtn.textContent = '▶️';
         }
-    };
+    });
+
+    audio.addEventListener('timeupdate', () => {
+        seekBar.value = (audio.currentTime / audio.duration) * 100 || 0;
+        timeDisplay.textContent = `${formatTime(audio.currentTime)} / ${formatTime(audio.duration || 0)}`;
+
+        // Update recent listen periodically
+        if (Math.floor(audio.currentTime) % 3 === 0) {
+            updateRecentListens(state.currentSurah.number, audio.currentTime, 1); // Simplified ayah update
+        }
+    });
+
+    seekBar.addEventListener('input', () => {
+        audio.currentTime = (seekBar.value / 100) * audio.duration;
+    });
+
+    document.getElementById('bookmark-btn').addEventListener('click', () => {
+        const bookmark = {
+            surahNumber: state.currentSurah.number,
+            arabicName: state.currentSurah.name,
+            ayahNumber: 1, // Need to track active ayah
+            currentTime: audio.currentTime
+        };
+        state.bookmarks.push(bookmark);
+        localStorage.setItem('quran_bookmarks', JSON.stringify(state.bookmarks));
+        alert('تم حفظ الموضع!');
+    });
 }
 
 function formatTime(seconds) {
@@ -104,11 +183,12 @@ document.querySelectorAll('.bottom-nav button').forEach(btn => {
 
 function renderBookmarks() {
     document.getElementById('content').innerHTML = `<h2>المحفوظات</h2>
-        ${state.lastPlayed.surahNumber ? `
-            <div class="surah-card" style="border-color: var(--accent-gold)" onclick="loadSurah(${state.lastPlayed.surahNumber}, ${state.lastPlayed.currentTime})">
-                <strong>آخر استماع: ${state.lastPlayed.arabicName}</strong>
-                <span>${formatTime(state.lastPlayed.currentTime)}</span>
-            </div>` : '<p>لا توجد محفوظات</p>'}`;
+        ${state.recentListens.length > 0 ? state.recentListens.map(item => `
+            <div class="surah-card" onclick="loadSurah(${item.surahNumber}, ${item.currentTime}, ${item.ayahNumber})">
+                <strong>${item.arabicName}</strong><br>
+                <small>${formatTime(item.currentTime)} • آية ${item.ayahNumber || 1}</small>
+            </div>
+        `).join('') : '<p>لا توجد محفوظات</p>'}`;
 }
 
 function renderSettings() { document.getElementById('content').innerHTML = '<h2>الإعدادات</h2>'; }

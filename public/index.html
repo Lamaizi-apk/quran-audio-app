@@ -32,12 +32,27 @@
             </button>
         </nav>
 
-        <div id="player-container" class="hidden">
-            <div id="player-info">
-                <span id="player-name"></span>
-                <span id="player-time"></span>
+        <!-- Custom Player -->
+        <div id="custom-player" class="sticky-player hidden">
+            <div class="player-main">
+                <span id="player-surah-name"></span>
+                <span id="player-time-display">00:00 / 00:00</span>
             </div>
-            <audio id="audio" controls></audio>
+            <input type="range" id="seek-bar" value="0" min="0" max="100">
+            <div class="player-controls">
+                <button id="prev-btn">⏮</button>
+                <button id="rewind-btn">-10s</button>
+                <button id="play-pause-btn" class="play-circle">▶️</button>
+                <button id="forward-btn">+10s</button>
+                <button id="next-btn">⏭</button>
+            </div>
+            <div class="player-utils">
+                <button id="repeat-btn">تكرار السورة</button>
+                <button id="speed-btn">1x</button>
+                <button id="sleep-btn">مؤقت النوم</button>
+                <button id="bookmark-btn">حفظ الموضع</button>
+            </div>
+            <audio id="audio"></audio>
         </div>
     </div>
     <script src="js/app.js" type="module"></script>
