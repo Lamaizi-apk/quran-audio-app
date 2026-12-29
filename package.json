@@ -1,0 +1,21 @@
+{
+  "name": "quran-audio",
+  "version": "1.0.0",
+  "description": "Quran Audio App",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [
+    "quran",
+    "audio",
+    "capacitor"
+  ],
+  "author": "Lamaizi-apk",
+  "license": "ISC",
+  "dependencies": {
+    "@capacitor/android": "^6.0.0",
+    "@capacitor/cli": "^6.0.0",
+    "@capacitor/core": "^6.0.0"
+  }
+}

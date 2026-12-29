@@ -1,0 +1,6 @@
+{
+  "appId": "com.lamaizi.quranaudio",
+  "appName": "Quran Audio",
+  "webDir": "public",
+  "bundledWebRuntime": false
+}

@@ -1,0 +1,10 @@
+
+node_modules/
+android/
+*.keystore
+*.jks
+dist/
+build/
+.gradle/
+.idea/
+*.log
