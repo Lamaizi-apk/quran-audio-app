@@ -35,7 +35,7 @@ function renderSurahList() {
     if (state.recentListens.length > 0) {
         const last = state.recentListens[0];
         html += `
-            <div class="continue-listening-banner" onclick="openSurah(${last.surahNumber}, {startTime: ${last.currentTime}, ayahNumber: ${last.ayahNumber || 1}})">
+            <div class="continue-listening-banner" data-surah="${last.surahNumber}" data-time="${last.currentTime}" data-ayah="${last.ayahNumber || 1}">
                 <strong>آخر استماع: ${last.arabicName}</strong><br>
                 <small>${formatTime(last.currentTime)} • آية ${last.ayahNumber || 1}</small>
             </div>
@@ -44,7 +44,7 @@ function renderSurahList() {
 
     html += '<div class="surah-list">';
     html += state.surahs.map(s => `
-        <div class="surah-card" onclick="openSurah(${s.number})">
+        <div class="surah-card" data-surah="${s.number}">
             <span class="surah-num">${s.number}</span>
             <div>
                 <strong>${s.name}</strong><br>
@@ -55,11 +55,20 @@ function renderSurahList() {
     html += '</div>';
     content.innerHTML = html;
 
-    document.getElementById('search').addEventListener('input', e => {
-        const term = e.target.value.toLowerCase();
-        document.querySelectorAll('.surah-card').forEach(card => {
-            card.style.display = card.textContent.includes(term) ? 'flex' : 'none';
-        });
+    // Delegate clicks for surah list and continue banner
+    content.addEventListener('click', (e) => {
+        const card = e.target.closest('.surah-card');
+        const banner = e.target.closest('.continue-listening-banner');
+
+        if (card) {
+            openSurah(parseInt(card.dataset.surah));
+        } else if (banner) {
+            openSurah(parseInt(banner.dataset.surah), {
+                startTime: parseFloat(banner.dataset.time),
+                ayahNumber: parseInt(banner.dataset.ayah),
+                autoPlay: true
+            });
+        }
     });
 }
 
@@ -314,12 +323,34 @@ document.querySelectorAll('.bottom-nav button').forEach(btn => {
 
 function renderBookmarks() {
     document.getElementById('content').innerHTML = `<h2>المحفوظات</h2>
+        <h3>آخر الاستماعات</h3>
+        <div class="surah-list" id="recent-list">
         ${state.recentListens.length > 0 ? state.recentListens.map(item => `
-            <div class="surah-card" onclick="loadSurah(${item.surahNumber}, ${item.currentTime}, ${item.ayahNumber})">
+            <div class="surah-card" data-surah="${item.surahNumber}" data-time="${item.currentTime}" data-ayah="${item.ayahNumber || 1}">
                 <strong>${item.arabicName}</strong><br>
                 <small>${formatTime(item.currentTime)} • آية ${item.ayahNumber || 1}</small>
             </div>
-        `).join('') : '<p>لا توجد محفوظات</p>'}`;
+        `).join('') : '<p>لا توجد آخر استماعات</p>'}
+        </div>
+        <h3>المحفوظات</h3>
+        <div class="surah-list" id="bookmarks-list">
+        ${state.bookmarks.length > 0 ? state.bookmarks.map(item => `
+            <div class="surah-card" data-surah="${item.surahNumber}" data-time="${item.currentTime}" data-ayah="${item.ayahNumber || 1}">
+                <strong>${item.arabicName}</strong><br>
+                <small>${formatTime(item.currentTime)} • آية ${item.ayahNumber || 1}</small>
+            </div>
+        `).join('') : '<p>لا توجد محفوظات</p>'}
+        </div>`;
+
+    document.getElementById('content').addEventListener('click', (e) => {
+        const card = e.target.closest('.surah-card');
+        if (card && (card.parentElement.id === 'recent-list' || card.parentElement.id === 'bookmarks-list')) {
+            const surahNumber = parseInt(card.dataset.surah);
+            const startTime = parseFloat(card.dataset.time) || 0;
+            const ayahNumber = parseInt(card.dataset.ayah) || 1;
+            openSurah(surahNumber, { startTime, ayahNumber, autoPlay: true });
+        }
+    });
 }
 
 function renderSettings() { document.getElementById('content').innerHTML = '<h2>الإعدادات</h2>'; }
