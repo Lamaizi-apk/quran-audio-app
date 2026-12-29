@@ -76,14 +76,21 @@ window.openSurah = async (num, { autoPlay = true, startTime = 0, ayahNumber = 1 
     state.currentSurah = state.surahs.find(s => s.number === num);
     const audio = document.getElementById('audio');
 
+    // Update UI Header
+    document.querySelector('h1').textContent = state.currentSurah.name;
+
     // Update Recent Listens
     updateRecentListens(num, startTime, ayahNumber);
 
     audio.src = `https://server11.mp3quran.net/sds/${String(num).padStart(3, '0')}.mp3`;
 
     // Wait for metadata to set time and play
-    audio.addEventListener('loadedmetadata', () => {
-        audio.currentTime = startTime;
+    let pendingSeek = startTime;
+    audio.addEventListener('loadeddata', () => {
+        if (pendingSeek > 0) {
+            audio.currentTime = pendingSeek;
+            pendingSeek = 0; // Reset
+        }
         audio.playbackRate = state.playbackSpeed; // Ensure speed is applied
         if (autoPlay) audio.play().catch(e => console.error("Auto-play blocked", e));
     }, {once: true});
@@ -97,6 +104,10 @@ window.openSurah = async (num, { autoPlay = true, startTime = 0, ayahNumber = 1 
 
     // Render Reader
     await renderSurahReader(num, ayahNumber);
+
+    // Scroll to ayah
+    const ayahEl = document.querySelector(`[data-ayah="${ayahNumber}"]`);
+    if(ayahEl) ayahEl.scrollIntoView({ block: 'center' });
 };
 
 function updateRecentListens(num, currentTime, ayahNumber) {
@@ -151,16 +162,31 @@ function setupAudioEvents() {
     const timeDisplay = document.getElementById('player-time-display');
     const speedBtn = document.getElementById('speed-btn');
 
-    // Popstate
+    // Popstate & Android Back
+    const backToSurahs = () => {
+        document.getElementById('custom-player').classList.add('hidden');
+        document.querySelector('h1').textContent = 'القرآن الكريم';
+        renderSurahList();
+    };
+
     window.addEventListener('popstate', (event) => {
         if (event.state && event.state.view === 'reader') {
-            document.getElementById('custom-player').classList.add('hidden');
-            renderSurahList();
-        } else {
-            // Handle tab navigation back if needed, or default
-            renderSurahList();
+            // This is actually pushed when entering reader.
+            // If we are here, we are leaving.
         }
+        backToSurahs();
     });
+
+    if (window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.App) {
+        Capacitor.Plugins.App.addListener('backButton', () => {
+            // If player is visible, go back to list, else exit
+            if (!document.getElementById('custom-player').classList.contains('hidden')) {
+                backToSurahs();
+            } else {
+                Capacitor.Plugins.App.exitApp();
+            }
+        });
+    }
 
     // Speed
     state.playbackSpeed = parseFloat(localStorage.getItem('playbackSpeed')) || 1.0;
@@ -181,9 +207,9 @@ function setupAudioEvents() {
         const strippedTexts = state.currentAyahs.map(a => stripTashkeel(a.text));
         const totalTextLength = strippedTexts.reduce((sum, text) => sum + text.length, 0);
 
-        // Fix: Add 1.5s intro offset, reserve final 1.0s
-        const duration = Math.max(0, audio.duration - 2.5);
-        let currentTime = 1.5; // Intro offset
+        // Fix: Add 2.5s intro offset, reserve final 1.0s
+        const duration = Math.max(0, audio.duration - 3.5);
+        let currentTime = 2.5; // Intro offset
 
         state.ayahMap = state.currentAyahs.map((a, i) => {
             const ayahDuration = totalTextLength > 0 ? (strippedTexts[i].length / totalTextLength) * duration : duration / state.currentAyahs.length;
