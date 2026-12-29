@@ -1,29 +1,20 @@
-
 const API_BASE = 'https://api.alquran.cloud/v1';
 
-// State
 let state = {
-    surahs: [],
-    bookmarks: JSON.parse(localStorage.getItem('bookmarks') || '[]'),
-    lastRead: JSON.parse(localStorage.getItem('lastRead') || '{}'),
-    fontSize: localStorage.getItem('fontSize') || '18px',
-    autoPlay: localStorage.getItem('autoPlay') === 'true'
+    surahs: JSON.parse(localStorage.getItem('surahs') || '[]'),
+    lastPlayed: JSON.parse(localStorage.getItem('quran_last_played') || '{}'),
+    autoPlay: true
 };
 
 async function init() {
-    const cachedSurahs = localStorage.getItem('surahs');
-    if (cachedSurahs) {
-        state.surahs = JSON.parse(cachedSurahs);
-    } else {
+    if (state.surahs.length === 0) {
         const res = await fetch(`${API_BASE}/surah`);
         const data = await res.json();
         state.surahs = data.data;
         localStorage.setItem('surahs', JSON.stringify(state.surahs));
     }
-
     renderApp();
-    setupTabs();
-    setupPlayer();
+    setupAudioEvents();
 }
 
 function renderApp() {
@@ -32,116 +23,94 @@ function renderApp() {
 
 function renderSurahList() {
     const content = document.getElementById('content');
-    content.innerHTML = `
-        <div class="search-box">
-            <input type="text" id="search" placeholder="ابحث عن سورة...">
+    let html = '<div class="search-box"><input type="text" id="search" placeholder="ابحث عن سورة..."></div>';
+
+    if (state.lastPlayed.surahNumber) {
+        html += `
+            <div class="surah-card" style="border-color: var(--accent-gold)" onclick="loadSurah(${state.lastPlayed.surahNumber}, ${state.lastPlayed.currentTime})">
+                <strong>متابعة الاستماع: ${state.lastPlayed.arabicName}</strong>
+                <span>${formatTime(state.lastPlayed.currentTime)}</span>
+            </div>
+        `;
+    }
+
+    html += '<div id="surah-list">';
+    html += state.surahs.map(s => `
+        <div class="surah-card" onclick="loadSurah(${s.number})">
+            <span class="surah-num">${s.number}</span>
+            <div>
+                <strong>${s.name}</strong><br>
+                <small>${s.englishName} • ${s.revelationType === 'Meccan' ? 'مكي' : 'مدني'}</small>
+            </div>
         </div>
-        <ul id="surah-list">
-            ${state.surahs.map(s => `
-                <li onclick="loadSurah(${s.number})">
-                    <span class="number">${s.number}</span>
-                    <span class="name-ar">${s.name}</span>
-                    <span class="name-en">${s.englishName}</span>
-                    <span class="type">${s.revelationType === 'Meccan' ? 'مكي' : 'مدني'}</span>
-                </li>
-            `).join('')}
-        </ul>
-    `;
+    `).join('');
+    html += '</div>';
+    content.innerHTML = html;
 
     document.getElementById('search').addEventListener('input', e => {
         const term = e.target.value.toLowerCase();
-        document.querySelectorAll('#surah-list li').forEach(li => {
-            li.style.display = li.textContent.includes(term) ? '' : 'none';
+        document.querySelectorAll('.surah-card').forEach(card => {
+            card.style.display = card.textContent.includes(term) ? 'flex' : 'none';
         });
     });
 }
 
-window.loadSurah = async (num) => {
-    const res = await fetch(`${API_BASE}/surah/${num}/quran-uthmani`);
-    const data = await res.json();
-    const surah = data.data;
+window.loadSurah = async (num, seekTime = 0) => {
+    const surah = state.surahs.find(s => s.number === num);
+    const audio = document.getElementById('audio');
+    audio.src = `https://server11.mp3quran.net/sds/${String(num).padStart(3, '0')}.mp3`;
+    audio.currentTime = seekTime;
+    audio.play();
+    document.getElementById('player-container').classList.remove('hidden');
+    document.getElementById('player-name').textContent = surah.name;
 
-    const content = document.getElementById('content');
-    content.innerHTML = `
-        <div class="reader">
-            <h2>${surah.name}</h2>
-            <p>${surah.ayahs.map(a => `<span class="ayah">${a.text}</span>`).join(' ')}</p>
-        </div>
-    `;
-    state.lastRead = { num, name: surah.name };
-    localStorage.setItem('lastRead', JSON.stringify(state.lastRead));
-
-    // Mini player update
-    const player = document.getElementById('mini-player');
-    player.classList.remove('hidden');
-    player.innerHTML = `
-        <audio id="audio" src="https://server11.mp3quran.net/sds/${String(num).padStart(3, '0')}.mp3" controls></audio>
-        <button onclick="document.getElementById('audio').play()">Play</button>
-        <button onclick="document.getElementById('audio').pause()">Pause</button>
-    `;
+    clearInterval(window.saveInterval);
+    window.saveInterval = setInterval(() => {
+        state.lastPlayed = {
+            surahNumber: num,
+            arabicName: surah.name,
+            currentTime: audio.currentTime,
+            updatedAt: Date.now()
+        };
+        localStorage.setItem('quran_last_played', JSON.stringify(state.lastPlayed));
+    }, 3000);
 };
 
-function setupTabs() {
-    document.querySelectorAll('.bottom-nav button').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const tab = btn.dataset.tab;
-            if (tab === 'surahs') renderSurahList();
-            else if (tab === 'bookmarks') renderBookmarks();
-            else if (tab === 'settings') renderSettings();
-        });
-    });
+function setupAudioEvents() {
+    const audio = document.getElementById('audio');
+    audio.onended = () => {
+        if (state.autoPlay && state.lastPlayed.surahNumber < 114) {
+            loadSurah(state.lastPlayed.surahNumber + 1);
+        }
+    };
 }
+
+function formatTime(seconds) {
+    const mins = Math.floor(seconds / 60);
+    const secs = Math.floor(seconds % 60);
+    return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
+document.querySelectorAll('.bottom-nav button').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+        document.querySelectorAll('.bottom-nav button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const tab = btn.dataset.tab;
+        if (tab === 'surahs') renderSurahList();
+        else if (tab === 'bookmarks') renderBookmarks();
+        else if (tab === 'settings') renderSettings();
+    });
+});
 
 function renderBookmarks() {
-    const content = document.getElementById('content');
-    content.innerHTML = `<h2>المحفوظات</h2>
-        <div class="card">آخر قراءة: ${state.lastRead.name || 'لا يوجد'}</div>
-        <ul>${state.bookmarks.map(b => `<li>${b}</li>`).join('')}</ul>
-    `;
+    document.getElementById('content').innerHTML = `<h2>المحفوظات</h2>
+        ${state.lastPlayed.surahNumber ? `
+            <div class="surah-card" style="border-color: var(--accent-gold)" onclick="loadSurah(${state.lastPlayed.surahNumber}, ${state.lastPlayed.currentTime})">
+                <strong>آخر استماع: ${state.lastPlayed.arabicName}</strong>
+                <span>${formatTime(state.lastPlayed.currentTime)}</span>
+            </div>` : '<p>لا توجد محفوظات</p>'}`;
 }
 
-function renderSettings() {
-    const content = document.getElementById('content');
-    content.innerHTML = `
-        <h2>الإعدادات</h2>
-        <button onclick="exportData()">تصدير البيانات</button>
-        <button onclick="importData()">استيراد البيانات</button>
-        <button onclick="clearCache()">مسح الكاش</button>
-    `;
-}
-
-window.exportData = () => {
-    const data = JSON.stringify(state);
-    const blob = new Blob([data], {type: 'application/json'});
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'quran_backup.json';
-    a.click();
-};
-
-window.importData = () => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.onchange = e => {
-        const file = e.target.files[0];
-        const reader = new FileReader();
-        reader.onload = e => {
-            state = JSON.parse(e.target.result);
-            localStorage.setItem('bookmarks', JSON.stringify(state.bookmarks));
-            localStorage.setItem('lastRead', JSON.stringify(state.lastRead));
-            renderApp();
-        };
-        reader.readAsText(file);
-    };
-    input.click();
-};
-
-window.clearCache = () => {
-    localStorage.clear();
-    location.reload();
-};
-
-function setupPlayer() {}
+function renderSettings() { document.getElementById('content').innerHTML = '<h2>الإعدادات</h2>'; }
 
 init();

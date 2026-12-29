@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Quran Audio | القرآن الكريم</title>
     <link rel="stylesheet" href="css/style.css">
-    <!-- Google Fonts: Amiri for Quran, Tajawal for UI -->
     <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
 </head>
 <body>
@@ -19,13 +18,26 @@
         </main>
 
         <nav class="bottom-nav">
-            <button data-tab="surahs">السور</button>
-            <button data-tab="bookmarks">المحفوظات</button>
-            <button data-tab="settings">الإعدادات</button>
+            <button data-tab="surahs" class="active">
+                <span class="icon">📖</span>
+                <span>السور</span>
+            </button>
+            <button data-tab="bookmarks">
+                <span class="icon">🔖</span>
+                <span>المحفوظات</span>
+            </button>
+            <button data-tab="settings">
+                <span class="icon">⚙️</span>
+                <span>الإعدادات</span>
+            </button>
         </nav>
 
-        <div id="mini-player" class="hidden">
-            <!-- Mini Player -->
+        <div id="player-container" class="hidden">
+            <div id="player-info">
+                <span id="player-name"></span>
+                <span id="player-time"></span>
+            </div>
+            <audio id="audio" controls></audio>
         </div>
     </div>
     <script src="js/app.js" type="module"></script>
