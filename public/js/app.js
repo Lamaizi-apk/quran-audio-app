@@ -5,10 +5,12 @@ let state = {
     recentListens: JSON.parse(localStorage.getItem('quran_recent_listens') || '[]'),
     bookmarks: JSON.parse(localStorage.getItem('quran_bookmarks') || '[]'),
     repeatSurah: false,
+    autoPlayNext: true,
     playbackSpeed: 1.0,
     sleepTimer: null,
     currentSurah: null,
-    autoScroll: true
+    autoScroll: true,
+    ayahMap: []
 };
 
 async function init() {
@@ -33,7 +35,7 @@ function renderSurahList() {
     if (state.recentListens.length > 0) {
         const last = state.recentListens[0];
         html += `
-            <div class="surah-card" style="border-color: var(--accent-gold)" onclick="loadSurah(${last.surahNumber}, ${last.currentTime}, ${last.ayahNumber || 1})">
+            <div class="surah-card" style="border-color: var(--accent-gold)" onclick="openSurah(${last.surahNumber}, {startTime: ${last.currentTime}, ayahNumber: ${last.ayahNumber || 1}})">
                 <strong>آخر استماع: ${last.arabicName}</strong><br>
                 <small>${formatTime(last.currentTime)} • آية ${last.ayahNumber || 1}</small>
             </div>
@@ -42,7 +44,7 @@ function renderSurahList() {
 
     html += '<div id="surah-list">';
     html += state.surahs.map(s => `
-        <div class="surah-card" onclick="loadSurah(${s.number})">
+        <div class="surah-card" onclick="openSurah(${s.number})">
             <span class="surah-num">${s.number}</span>
             <div>
                 <strong>${s.name}</strong><br>
@@ -61,24 +63,26 @@ function renderSurahList() {
     });
 }
 
-window.loadSurah = async (num, seekTime = 0, ayahNumber = 1) => {
+window.openSurah = async (num, { autoPlay = true, startTime = 0, ayahNumber = 1 } = {}) => {
     state.currentSurah = state.surahs.find(s => s.number === num);
     const audio = document.getElementById('audio');
 
     // Update Recent Listens
-    updateRecentListens(num, seekTime, ayahNumber);
+    updateRecentListens(num, startTime, ayahNumber);
 
     audio.src = `https://server11.mp3quran.net/sds/${String(num).padStart(3, '0')}.mp3`;
-    audio.currentTime = seekTime;
+    audio.currentTime = startTime;
 
     // UI Updates
     document.getElementById('custom-player').classList.remove('hidden');
     document.getElementById('player-surah-name').textContent = state.currentSurah.name;
 
     // Render Reader
-    renderSurahReader(num, ayahNumber);
+    await renderSurahReader(num, ayahNumber);
 
-    audio.play();
+    if (autoPlay) {
+        audio.play().catch(e => console.error("Auto-play blocked", e));
+    }
 };
 
 function updateRecentListens(num, currentTime, ayahNumber) {
@@ -101,24 +105,25 @@ async function renderSurahReader(num, startAyah = 1) {
     const res = await fetch(`${API_BASE}/surah/${num}/ar.alafasy`);
     const data = await res.json();
     const ayahs = data.data.ayahs;
+    state.currentAyahs = ayahs; // Store to use for mapping
 
     document.getElementById('content').innerHTML = `
         <div class="reader-container" id="reader">
             ${ayahs.map(a => `<span class="ayah-item" data-ayah="${a.numberInSurah}" onclick="seekToAyah(${a.numberInSurah})">${a.text} (${a.numberInSurah})</span>`).join(' ')}
         </div>
     `;
-
-    // Auto-scroll logic could be added here
 }
 
 window.seekToAyah = (num) => {
-    // Basic implementation: seek to start of audio (or estimate timestamp)
-    console.log(`Seeking to ayah ${num}`);
+    const ayah = state.currentAyahs.find(a => a.numberInSurah === num);
     const audio = document.getElementById('audio');
-    // Actual implementation would need mapping ayah to timestamp
-    // For now, highlight the ayah
-    document.querySelectorAll('.ayah-item').forEach(el => el.classList.remove('active-ayah'));
-    document.querySelector(`[data-ayah="${num}"]`).classList.add('active-ayah');
+
+    // Find estimated start time
+    const mapEntry = state.ayahMap.find(m => m.ayahNumber === num);
+    if(mapEntry) {
+        audio.currentTime = mapEntry.start;
+        audio.play();
+    }
 };
 
 function setupAudioEvents() {
@@ -127,13 +132,36 @@ function setupAudioEvents() {
     const seekBar = document.getElementById('seek-bar');
     const timeDisplay = document.getElementById('player-time-display');
 
+    audio.addEventListener('loadedmetadata', () => {
+        // Build ayah map
+        const totalTextLength = state.currentAyahs.reduce((sum, a) => sum + a.text.length, 0);
+        let currentTime = 0;
+        state.ayahMap = state.currentAyahs.map(a => {
+            const duration = (a.text.length / totalTextLength) * audio.duration;
+            const entry = { ayahNumber: a.numberInSurah, start: currentTime, end: currentTime + duration };
+            currentTime += duration;
+            return entry;
+        });
+    });
+
+    audio.addEventListener('ended', () => {
+        if (state.repeatSurah) {
+            audio.currentTime = 0;
+            audio.play();
+        } else if (state.autoPlayNext && state.currentSurah.number < 114) {
+            openSurah(state.currentSurah.number + 1, { autoPlay: true, startTime: 0 });
+        } else {
+            playPauseBtn.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+        }
+    });
+
     playPauseBtn.addEventListener('click', () => {
         if (audio.paused) {
             audio.play();
-            playPauseBtn.textContent = '⏸';
+            playPauseBtn.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>';
         } else {
             audio.pause();
-            playPauseBtn.textContent = '▶️';
+            playPauseBtn.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
         }
     });
 
@@ -141,9 +169,20 @@ function setupAudioEvents() {
         seekBar.value = (audio.currentTime / audio.duration) * 100 || 0;
         timeDisplay.textContent = `${formatTime(audio.currentTime)} / ${formatTime(audio.duration || 0)}`;
 
+        // Highlight Ayah
+        const activeEntry = state.ayahMap.find(m => audio.currentTime >= m.start && audio.currentTime < m.end);
+        if (activeEntry) {
+            document.querySelectorAll('.ayah-item').forEach(el => el.classList.remove('active-ayah'));
+            const el = document.querySelector(`[data-ayah="${activeEntry.ayahNumber}"]`);
+            if (el) {
+                el.classList.add('active-ayah');
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }
+
         // Update recent listen periodically
         if (Math.floor(audio.currentTime) % 3 === 0) {
-            updateRecentListens(state.currentSurah.number, audio.currentTime, 1); // Simplified ayah update
+            updateRecentListens(state.currentSurah.number, audio.currentTime, activeEntry ? activeEntry.ayahNumber : 1);
         }
     });
 
@@ -151,11 +190,26 @@ function setupAudioEvents() {
         audio.currentTime = (seekBar.value / 100) * audio.duration;
     });
 
+    document.getElementById('prev-btn').addEventListener('click', () => {
+        if (state.currentSurah.number > 1) openSurah(state.currentSurah.number - 1, { autoPlay: true, startTime: 0 });
+    });
+    document.getElementById('next-btn').addEventListener('click', () => {
+        if (state.currentSurah.number < 114) openSurah(state.currentSurah.number + 1, { autoPlay: true, startTime: 0 });
+    });
+    document.getElementById('rewind-btn').addEventListener('click', () => { audio.currentTime -= 10; });
+    document.getElementById('forward-btn').addEventListener('click', () => { audio.currentTime += 10; });
+
+    document.getElementById('repeat-btn').addEventListener('click', (e) => {
+        state.repeatSurah = !state.repeatSurah;
+        e.currentTarget.classList.toggle('active');
+    });
+
     document.getElementById('bookmark-btn').addEventListener('click', () => {
+        const activeAyah = state.ayahMap.find(m => audio.currentTime >= m.start && audio.currentTime < m.end);
         const bookmark = {
             surahNumber: state.currentSurah.number,
             arabicName: state.currentSurah.name,
-            ayahNumber: 1, // Need to track active ayah
+            ayahNumber: activeAyah ? activeAyah.ayahNumber : 1,
             currentTime: audio.currentTime
         };
         state.bookmarks.push(bookmark);
