@@ -13,50 +13,24 @@ body {
     color: var(--text-primary);
     font-family: 'Tajawal', sans-serif;
     margin: 0;
-    padding-bottom: calc(env(safe-area-inset-bottom, 24px) + 160px); /* Increased for taller player */
+    padding-bottom: calc(env(safe-area-inset-bottom, 24px) + 160px);
 }
 
-header { padding: 20px; text-align: center; }
-
-.search-box { padding: 0 20px 20px; }
-.search-box input {
-    width: 100%;
-    padding: 12px;
-    border-radius: 25px;
-    border: 1px solid var(--card-border);
-    background: var(--card-bg);
-    color: var(--text-primary);
-    box-sizing: border-box;
+.reader-container {
+    padding: 0 20px;
+    font-family: 'Amiri Quran', 'Amiri', serif;
+    font-size: 26px;
+    line-height: 2.35;
+    text-align: justify;
 }
-
-.surah-card {
-    background: var(--card-bg);
-    border: 1px solid var(--card-border);
-    border-radius: 12px;
-    margin: 0 20px 10px;
-    padding: 15px;
-    display: flex;
-    align-items: center;
-    gap: 15px;
-    cursor: pointer;
-}
-
-.surah-num {
-    background: var(--accent-gold);
-    color: var(--bg-color);
-    padding: 5px 10px;
-    border-radius: 50%;
-    font-weight: bold;
-}
-
-/* Reader Styles */
-.reader-container { padding: 0 20px; }
 .ayah-item {
     display: inline;
     padding: 2px 4px;
     border-radius: 4px;
     cursor: pointer;
     line-height: 2;
+    font-family: 'Amiri Quran', 'Amiri', serif;
+    font-size: 26px;
 }
 .ayah-item.active-ayah {
     background: rgba(16, 185, 129, 0.22);
@@ -125,9 +99,24 @@ header { padding: 20px; text-align: center; }
     color: var(--text-primary); padding: 5px 15px; cursor: pointer;
     font-size: 0.8em;
 }
+.player-utils {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+}
 .player-utils button {
-    background: #16231d; border: 1px solid #263d33; color: var(--text-muted);
-    padding: 8px; border-radius: 8px; cursor: pointer;
-    display: flex; align-items: center; justify-content: center;
+    background: #16231d;
+    border: 1px solid #263d33;
+    color: var(--text-muted);
+    padding: 8px;
+    border-radius: 8px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
 }
 .player-utils button.active { border-color: var(--accent-emerald); color: var(--accent-gold); }
