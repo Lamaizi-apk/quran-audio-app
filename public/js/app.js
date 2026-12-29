@@ -80,7 +80,16 @@ window.openSurah = async (num, { autoPlay = true, startTime = 0, ayahNumber = 1 
     updateRecentListens(num, startTime, ayahNumber);
 
     audio.src = `https://server11.mp3quran.net/sds/${String(num).padStart(3, '0')}.mp3`;
-    audio.currentTime = startTime;
+
+    // Wait for metadata to set time and play
+    audio.addEventListener('loadedmetadata', () => {
+        audio.currentTime = startTime;
+        audio.playbackRate = state.playbackSpeed; // Ensure speed is applied
+        if (autoPlay) audio.play().catch(e => console.error("Auto-play blocked", e));
+    }, {once: true});
+
+    // History
+    history.pushState({ view: 'reader' }, '');
 
     // UI Updates
     document.getElementById('custom-player').classList.remove('hidden');
@@ -88,10 +97,6 @@ window.openSurah = async (num, { autoPlay = true, startTime = 0, ayahNumber = 1 
 
     // Render Reader
     await renderSurahReader(num, ayahNumber);
-
-    if (autoPlay) {
-        audio.play().catch(e => console.error("Auto-play blocked", e));
-    }
 };
 
 function updateRecentListens(num, currentTime, ayahNumber) {
@@ -123,6 +128,10 @@ async function renderSurahReader(num, startAyah = 1) {
     `;
 }
 
+function stripTashkeel(text) {
+    return text.replace(/[\u064B-\u065F\u0670]/g, '');
+}
+
 window.seekToAyah = (num) => {
     const ayah = state.currentAyahs.find(a => a.numberInSurah === num);
     const audio = document.getElementById('audio');
@@ -140,15 +149,46 @@ function setupAudioEvents() {
     const playPauseBtn = document.getElementById('play-pause-btn');
     const seekBar = document.getElementById('seek-bar');
     const timeDisplay = document.getElementById('player-time-display');
+    const speedBtn = document.getElementById('speed-btn');
+
+    // Popstate
+    window.addEventListener('popstate', (event) => {
+        if (event.state && event.state.view === 'reader') {
+            document.getElementById('custom-player').classList.add('hidden');
+            renderSurahList();
+        } else {
+            // Handle tab navigation back if needed, or default
+            renderSurahList();
+        }
+    });
+
+    // Speed
+    state.playbackSpeed = parseFloat(localStorage.getItem('playbackSpeed')) || 1.0;
+    audio.playbackRate = state.playbackSpeed;
+    speedBtn.textContent = `${state.playbackSpeed}x`;
+    speedBtn.addEventListener('click', () => {
+        const speeds = [1, 1.1, 1.2, 1.3, 0.8, 0.9];
+        let index = speeds.indexOf(state.playbackSpeed);
+        state.playbackSpeed = speeds[(index + 1) % speeds.length];
+        audio.playbackRate = state.playbackSpeed;
+        speedBtn.textContent = `${state.playbackSpeed}x`;
+        localStorage.setItem('playbackSpeed', state.playbackSpeed);
+    });
 
     audio.addEventListener('loadedmetadata', () => {
+        audio.playbackRate = state.playbackSpeed;
         // Build ayah map
-        const totalTextLength = state.currentAyahs.reduce((sum, a) => sum + a.text.length, 0);
-        let currentTime = 0;
-        state.ayahMap = state.currentAyahs.map(a => {
-            const duration = (a.text.length / totalTextLength) * audio.duration;
-            const entry = { ayahNumber: a.numberInSurah, start: currentTime, end: currentTime + duration };
-            currentTime += duration;
+        const strippedTexts = state.currentAyahs.map(a => stripTashkeel(a.text));
+        const totalTextLength = strippedTexts.reduce((sum, text) => sum + text.length, 0);
+
+        // Fix: Add 1.5s intro offset, reserve final 1.0s
+        const duration = Math.max(0, audio.duration - 2.5);
+        let currentTime = 1.5; // Intro offset
+
+        state.ayahMap = state.currentAyahs.map((a, i) => {
+            const ayahDuration = totalTextLength > 0 ? (strippedTexts[i].length / totalTextLength) * duration : duration / state.currentAyahs.length;
+            const entry = { ayahNumber: a.numberInSurah, start: currentTime, end: currentTime + ayahDuration };
+            currentTime += ayahDuration;
             return entry;
         });
     });
