@@ -23,6 +23,38 @@ async function init() {
     renderApp();
     setupAudioEvents();
     setupSearchEvents();
+    setupMusicControls();
+}
+
+function setupMusicControls() {
+    if (window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.MusicControls) {
+        Capacitor.Plugins.MusicControls.addListener('controlsNotification', (info) => {
+            const audio = document.getElementById('audio');
+            if (info.message === 'play') audio.play();
+            else if (info.message === 'pause') audio.pause();
+            else if (info.message === 'next') document.getElementById('next-btn').click();
+            else if (info.message === 'prev') document.getElementById('prev-btn').click();
+            else if (info.message === 'close') {
+                audio.pause();
+                Capacitor.Plugins.MusicControls.destroy();
+            }
+        });
+    }
+}
+
+function updateMusicControls(isPlaying) {
+    if (state.currentSurah && window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.MusicControls) {
+        Capacitor.Plugins.MusicControls.create({
+            track: state.currentSurah.name,
+            artist: 'الشيخ عبد الرحمن السديسي',
+            album: 'Quran Audio',
+            isPlaying: isPlaying,
+            dismissable: true,
+            hasPrev: true,
+            hasNext: true,
+            hasClose: true
+        });
+    }
 }
 
 function renderApp() {
@@ -90,7 +122,7 @@ function renderSurahList(filter = '', type = 'surah') {
             s.englishName.toLowerCase().includes(filter.toLowerCase())
         );
 
-        html += '<div class="surah-list">';
+        html += '<div id="surah-list-results" class="surah-list">';
         html += filteredSurahs.map(s => `
             <div class="surah-card" data-surah="${s.number}">
                 <span class="surah-num">${s.number}</span>
@@ -349,9 +381,9 @@ function setupAudioEvents() {
         }
     });
 
-    audio.addEventListener('play', () => updatePlayButton(true));
-    audio.addEventListener('playing', () => updatePlayButton(true));
-    audio.addEventListener('pause', () => updatePlayButton(false));
+    audio.addEventListener('play', () => { updatePlayButton(true); updateMusicControls(true); });
+    audio.addEventListener('playing', () => { updatePlayButton(true); updateMusicControls(true); });
+    audio.addEventListener('pause', () => { updatePlayButton(false); updateMusicControls(false); });
 
     audio.addEventListener('timeupdate', () => {
         seekBar.value = (audio.currentTime / audio.duration) * 100 || 0;
