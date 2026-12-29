@@ -35,14 +35,14 @@ function renderSurahList() {
     if (state.recentListens.length > 0) {
         const last = state.recentListens[0];
         html += `
-            <div class="surah-card" style="border-color: var(--accent-gold)" onclick="openSurah(${last.surahNumber}, {startTime: ${last.currentTime}, ayahNumber: ${last.ayahNumber || 1}})">
+            <div class="continue-listening-banner" onclick="openSurah(${last.surahNumber}, {startTime: ${last.currentTime}, ayahNumber: ${last.ayahNumber || 1}})">
                 <strong>آخر استماع: ${last.arabicName}</strong><br>
                 <small>${formatTime(last.currentTime)} • آية ${last.ayahNumber || 1}</small>
             </div>
         `;
     }
 
-    html += '<div id="surah-list">';
+    html += '<div class="surah-list">';
     html += state.surahs.map(s => `
         <div class="surah-card" onclick="openSurah(${s.number})">
             <span class="surah-num">${s.number}</span>
@@ -61,6 +61,15 @@ function renderSurahList() {
             card.style.display = card.textContent.includes(term) ? 'flex' : 'none';
         });
     });
+}
+
+function updatePlayButton(isPlaying) {
+    const playPauseBtn = document.getElementById('play-pause-btn');
+    if (isPlaying) {
+        playPauseBtn.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>';
+    } else {
+        playPauseBtn.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+    }
 }
 
 window.openSurah = async (num, { autoPlay = true, startTime = 0, ayahNumber = 1 } = {}) => {
@@ -151,19 +160,21 @@ function setupAudioEvents() {
         } else if (state.autoPlayNext && state.currentSurah.number < 114) {
             openSurah(state.currentSurah.number + 1, { autoPlay: true, startTime: 0 });
         } else {
-            playPauseBtn.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+            updatePlayButton(false);
         }
     });
 
     playPauseBtn.addEventListener('click', () => {
         if (audio.paused) {
             audio.play();
-            playPauseBtn.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>';
         } else {
             audio.pause();
-            playPauseBtn.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
         }
     });
+
+    audio.addEventListener('play', () => updatePlayButton(true));
+    audio.addEventListener('playing', () => updatePlayButton(true));
+    audio.addEventListener('pause', () => updatePlayButton(false));
 
     audio.addEventListener('timeupdate', () => {
         seekBar.value = (audio.currentTime / audio.duration) * 100 || 0;
