@@ -22,6 +22,7 @@ async function init() {
     }
     renderApp();
     setupAudioEvents();
+    setupSearchEvents();
 }
 
 function renderApp() {
@@ -35,19 +36,43 @@ function normalizeArabic(text) {
                .replace(/ى/g, 'ي');
 }
 
+function setupSearchEvents() {
+    const searchInput = document.getElementById('search');
+    const searchBtn = document.getElementById('search-btn');
+    const tabSurah = document.getElementById('tab-surah');
+    const tabAyah = document.getElementById('tab-ayah');
+    let searchType = 'surah';
+
+    const performSearch = () => {
+        const query = searchInput.value;
+        if (searchType === 'surah') renderSurahList(query, 'surah');
+        else searchAyahs(query);
+    };
+
+    searchInput.addEventListener('input', performSearch);
+    searchInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') performSearch(); });
+    searchBtn.addEventListener('click', performSearch);
+
+    tabSurah.addEventListener('click', () => {
+        tabSurah.classList.add('active');
+        tabAyah.classList.remove('active');
+        searchType = 'surah';
+        performSearch();
+    });
+
+    tabAyah.addEventListener('click', () => {
+        tabAyah.classList.add('active');
+        tabSurah.classList.remove('active');
+        searchType = 'ayah';
+        performSearch();
+    });
+}
+
 function renderSurahList(filter = '', type = 'surah') {
     const content = document.getElementById('content');
     const normalizedFilter = normalizeArabic(filter);
 
-    let html = `
-        <div class="search-box">
-            <input type="text" id="search" placeholder="ابحث عن..." value="${filter}">
-            <div class="search-tabs">
-                <button class="${type === 'surah' ? 'active' : ''}" onclick="searchSurahs('${filter}')">بحث في السور</button>
-                <button class="${type === 'ayah' ? 'active' : ''}" onclick="searchAyahs('${filter}')">بحث في الآيات</button>
-            </div>
-        </div>
-    `;
+    let html = '';
 
     if (type === 'surah') {
         if (state.recentListens.length > 0 && filter === '') {
@@ -81,14 +106,6 @@ function renderSurahList(filter = '', type = 'surah') {
     }
 
     content.innerHTML = html;
-
-    // Attach search events
-    const searchInput = document.getElementById('search');
-    searchInput.addEventListener('input', (e) => {
-        const val = e.target.value;
-        if (type === 'surah') renderSurahList(val, 'surah');
-        else searchAyahs(val);
-    });
 
     // Delegate clicks for surah list and continue banner
     content.addEventListener('click', (e) => {
